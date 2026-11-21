@@ -3,6 +3,7 @@ from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.sse import ServerSentEvent
 
+from app.agents.tools import InsuranceAgentContext
 from app.modules.chat.schema import ChatRequest
 from app.modules.chat_thread.exceptions import ChatThreadNotFoundError
 from app.modules.chat_thread.repository import ChatThreadRepository
@@ -29,7 +30,12 @@ class ChatService:
         # 2.2.会话ID
         config = {"configurable": {"thread_id": str(request.thread_id)}}
         # 2.3.调用
-        stream = await self.agent.astream_events(_input, config,version="v3")
+        stream = await self.agent.astream_events(
+            _input,
+            config,
+            version="v3",
+            context=InsuranceAgentContext(user_id=chat_thread.user_id),
+        )
 
         # 2.4.只读取消息中的文本增量
         async for message in stream.messages:
