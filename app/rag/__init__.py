@@ -1,13 +1,23 @@
-from langchain_ollama import OllamaEmbeddings
-from langchain_milvus import Milvus, BM25BuiltInFunction
-from app.core.config import settings
+import os
+
+from dotenv import dotenv_values
+from langchain_milvus import BM25BuiltInFunction, Milvus
+from langchain_openai import OpenAIEmbeddings
+
+from app.core.config import APP_ROOT, settings
 from app.rag.pipeline import RAGPipeline
 from app.rag.retriever import ParentChunkRetriever
 
 # 1.初始化向量模型
-embeddings = OllamaEmbeddings(
-    model="qwen3-embedding:0.6b",  # 性价比高的模型
-    dimensions=1024  # 可选：减少维度以节省存储
+dashscope_config = dotenv_values(APP_ROOT / ".env")
+embeddings = OpenAIEmbeddings(
+    model="qwen3.7-text-embedding-flash",  # 与 Notebook 使用同一个向量模型
+    api_key=dashscope_config.get("DASHSCOPE_API_KEY") or os.environ["DASHSCOPE_API_KEY"],
+    base_url=dashscope_config.get("DASHSCOPE_BASE_URL") or os.environ["DASHSCOPE_BASE_URL"],
+    dimensions=1024,  # 与 Milvus 的 dense 字段维度一致
+    chunk_size=20,
+    check_embedding_ctx_length=False,
+    model_kwargs={"encoding_format": "float"},
 )
 
 # 2、初始化 VectorStore，会自动创建Collection
@@ -21,15 +31,22 @@ vector_store = Milvus(
 )
 
 # 3.创建Pipeline
-rag_pipeline = RAGPipeline(vector_store)
+try:
+    rag_pipeline = RAGPipeline(vector_store)
+except Exception:
+    vector_store.client.close()
+    raise
 
 # 4.创建Retriever
 retriever = ParentChunkRetriever(vector_store)
 
 
 # 5.关闭资源
-def close_rag():
-    rag_pipeline.close()
-    vector_store.client.close()
+def close_rag() -> None:
+    try:
+        rag_pipeline.close()
+    finally:
+        vector_store.client.close()
 
-__all__ = ['pipeline', 'retriever', 'close_rag']
+
+__all__ = ["pipeline", "retriever", "close_rag"]
