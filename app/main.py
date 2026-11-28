@@ -22,6 +22,7 @@ async def lifespan(app: FastAPI):
     from app.infra.database import check_database, close_database
     from app.infra.checkpointer import init_checkpointer, close_checkpointer
     from app.agents.insurance_advisor import init_insurance_agent
+    from app.rag import close_rag
     try:
         # 1. 初始化数据库连接池
         await check_database()
@@ -32,9 +33,11 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         logger.info("应用关闭中... ")
-        # 4. 关闭数据库连接池
+        # 4. 关闭RAG资源
+        close_rag()
+        # 5. 关闭数据库连接池
         await close_database()
-        # 5. 关闭Checkpointpointer连接池
+        # 6. 关闭Checkpointpointer连接池
         await close_checkpointer()
 
 app = FastAPI(
