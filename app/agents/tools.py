@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from decimal import Decimal, DecimalException
 
 from langchain.tools import ToolRuntime, tool
+from langgraph.config import get_stream_writer
 from sqlalchemy.exc import DataError, IntegrityError
 
 from app.infra.database import AsyncSessionFactory
@@ -69,7 +70,7 @@ async def retrieve_insurance_clause(
         query: str,
         product_id: int,
         k: int | None = 3,
-):
+) -> str:
     """查询指定保险产品的条款内容。
 
        Args:
@@ -83,12 +84,25 @@ async def retrieve_insurance_clause(
 
     # 2.检索相关文档
     chunks: list[ParentChunk] = await retriever.retrieve(query, k, product_id)
+    if not chunks:
+        return "未检索到相关条款"
 
     # 3.返回检索结果
-    results = [
-        f"section_path:{chunk.section_path}\n content:{chunk.content}"
-        for chunk in chunks
-    ]
-    return results
+    sources = {
+    # 给文档编号，最终格式 {"ref-001": {"content": ""}}
+        f"ref-{i:03d}": {
+            "product_id": chunk.product_id,
+            "clause_name": chunk.clause_name,
+            "section_path": chunk.section_path,
+            "content": chunk.content,
+        }
+        for i, chunk in enumerate(chunks, start=1)
+    }
+
+    # 将sources写到自定义事件中
+    writer = get_stream_writer()
+    writer({"type": "additional_info", "data": sources})
+
+    return json.dumps(sources, ensure_ascii=False)
 
 
