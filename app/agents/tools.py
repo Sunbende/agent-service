@@ -10,6 +10,7 @@ from app.modules.insurance_plan.schemas import InsurancePlanCreate
 from app.modules.insurance_plan.service import InsurancePlanService
 from app.modules.product.schemas import ProductResponse
 from app.modules.product.service import ProductService
+from app.rag.models import ParentChunk
 
 
 @dataclass(frozen=True)
@@ -61,3 +62,33 @@ async def save_insurance_plan(
         )
 
     return json.dumps({"saved": True, "plan_id": str(plan_id)})
+
+
+@tool
+async def retrieve_insurance_clause(
+        query: str,
+        product_id: int,
+        k: int | None = 3,
+):
+    """查询指定保险产品的条款内容。
+
+       Args:
+           query: 需要从保险条款中查询的问题。（必填参数）
+           product_id: 保险产品ID。（必须参数）
+           k: 需要返回的文档数量，默认3。
+       """
+
+    # 1.导入Retriever
+    from app.rag import retriever
+
+    # 2.检索相关文档
+    chunks: list[ParentChunk] = await retriever.retrieve(query, k, product_id)
+
+    # 3.返回检索结果
+    results = [
+        f"section_path:{chunk.section_path}\n content:{chunk.content}"
+        for chunk in chunks
+    ]
+    return results
+
+
