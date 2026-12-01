@@ -25,10 +25,10 @@ async def route_node(
     """意图识别节点，后续再完善"""
     # 1.获取active_workflow，也就是上一轮会话的工作流
     previous_workflow = state.get("active_workflow", "")
-    # 2.获取上轮AI消息
-    previous_ai_message = find_previous_ai_message(state['messages'])
+    # 2.获取上轮AI回复的文本
+    previous_ai_text = find_previous_ai_message(state['messages'])
     # 3.拼接上下文
-    context = f"上轮对话工作流:{previous_workflow}\n上轮AI回复:{previous_ai_message.content}"
+    context = f"上轮对话工作流:{previous_workflow}\n上轮AI回复:{previous_ai_text}"
     # 4.意图识别
     result = await intent_router.route(state['messages'][-1].content, context)
 
@@ -53,7 +53,7 @@ async def route_node(
     )
 
 def find_previous_ai_message(messages: list[BaseMessage]) -> str:
-    """查找本轮用户消息之前最近一条可展示的AI回复"""
+    """查找本轮用户消息之前最近一条可展示的AI回复文本"""
 
     for message in reversed(messages[:-1]):
         # 跳过非AIMessage
@@ -63,8 +63,9 @@ def find_previous_ai_message(messages: list[BaseMessage]) -> str:
         if message.tool_calls:
             continue
         # 如果是正常AIMessage，直接返回
-        if message.text:
-            return message.text
+        text = message.text
+        if text:
+            return str(text)
     # 如果是空消息
     return ""
 

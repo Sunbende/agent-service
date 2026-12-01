@@ -1,3 +1,5 @@
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from typing import Annotated
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,11 +21,19 @@ def get_chat_service(
     agent = request.app.state.agent
     return ChatService(session, agent)
 
-@router.post("", response_class=EventSourceResponse)
-async def chat(
+
+async def prepare_chat(
     request: ChatRequest,
     user_id: Annotated[int, Header(alias="x-user-id")],
-    service: ChatService=Depends(get_chat_service)
-):
-    async for sse in service.chat_stream(user_id, request):
-        yield sse
+    service: Annotated[ChatService, Depends(get_chat_service)],
+) -> AsyncGenerator[ServerSentEvent, None]:
+    return await service.prepare_chat(user_id, request)
+
+
+@router.post("", response_class=EventSourceResponse)
+async def chat(
+    events: Annotated[AsyncGenerator[ServerSentEvent, None], Depends(prepare_chat)],
+) -> AsyncGenerator[ServerSentEvent, None]:
+    async with aclosing(events):
+        async for event in events:
+            yield event

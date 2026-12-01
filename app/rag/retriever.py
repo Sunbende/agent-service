@@ -38,7 +38,9 @@ class ParentChunkRetriever:
         # 2.从子块中拿到parent_id，并且去重
         parent_ids = list(
             dict.fromkeys(
-                child.metadata.get("parent_id") for child in child_chunks
+                parent_id
+                for child in child_chunks
+                if (parent_id := child.metadata.get("parent_id"))
             )
         )
         if not parent_ids:
@@ -59,11 +61,6 @@ class ParentChunkRetriever:
         }
 
         # 4.2.遍历parent_ids，逐一找到parent，放到列表中
-        parent_chunks = [
-            parent_id_dict.get(id)
-            for id in parent_ids
-        ]
-
-        return parent_chunks
+        return [parent_id_dict[parent_id] for parent_id in parent_ids if parent_id in parent_id_dict]
 
 

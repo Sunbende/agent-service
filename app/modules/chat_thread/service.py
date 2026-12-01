@@ -1,9 +1,11 @@
 from uuid import UUID
 
-from langchain_core.messages import HumanMessage, AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.schemas import AdditionalInfo, get_clause_sources
+from app.modules.chat.schema import serialize_plan_interrupt
 from app.modules.chat_thread.exceptions import ChatThreadNotFoundError
 from app.modules.chat_thread.models import ChatThread
 from app.modules.chat_thread.repository import ChatThreadRepository
@@ -42,7 +44,7 @@ class ChatThreadService:
             thread = await self._require_owned(thread_id, user_id)
             # 本模块管理的是 chat_threads 表中的会话元数据。
             # 1. 删除会话的所有快照
-            await self.agent.checkpointer.adelete_thread(thread_id)
+            await self.agent.checkpointer.adelete_thread(str(thread_id))
             # 2. 删除会话
             await self.repository.delete(thread)
 
@@ -53,32 +55,31 @@ class ChatThreadService:
             raise ChatThreadNotFoundError
         return thread
 
-    async def get_chat_history(self, user_id: int, thread_id: UUID):
-        # 1. 校验当前对话是否属于当前用户
-        thread = await self.repository.find_owned(thread_id, user_id)
-        if thread is None:
-            raise ChatThreadNotFoundError
-        # 2. 查询会话历史
-        config = {"configurable": {"thread_id": thread_id}}
+    async def get_chat_history(self, user_id: int, thread_id: UUID) -> ChatHistoryResponse:
+        await self._require_owned(thread_id, user_id)
+        config = {"configurable": {"thread_id": str(thread_id)}}
         state_snapshot = await self.agent.aget_state(config)
-        additional_infos = state_snapshot.values.get('additional_info', {})
-        # 3. 封装历史消息
+        legacy_sources = state_snapshot.values.get("additional_info") or {}
+        pending_sources: AdditionalInfo = {}
         messages = []
-        for message in state_snapshot.values.get('messages', []):
-            # 判断类型，决定role
+        for message in state_snapshot.values.get("messages", []):
+            pending_sources.update(get_clause_sources(message))
             if isinstance(message, HumanMessage):
-                role = "user"
-            elif isinstance(message, AIMessage):
-                role = "assistant"
-            else:
-                continue
-            if message.content:
+                pending_sources.clear()
+                if message.text:
+                    messages.append(ChatMessageResponse(role="user", content=message.text))
+            elif isinstance(message, AIMessage) and message.text:
+                sources = legacy_sources.get(message.id) or {}
+                if not message.tool_calls:
+                    sources = {**sources, **pending_sources}
+                    pending_sources.clear()
                 messages.append(ChatMessageResponse(
-                    role=role, content=message.text,
-                    additional_info=additional_infos.get(message.id),
-               ))
+                    role="assistant", content=message.text, additional_info=sources or None,
+                ))
 
+        interrupts = state_snapshot.interrupts
         return ChatHistoryResponse(
             thread_id=thread_id,
-            messages=messages
+            messages=messages,
+            interrupt=serialize_plan_interrupt(interrupts[0]) if interrupts else None,
         )

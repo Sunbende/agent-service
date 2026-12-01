@@ -1,9 +1,8 @@
-from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Any, Literal
 
+from langchain_core.messages import BaseMessage, ToolMessage
 from langgraph.graph import MessagesState
 from pydantic import BaseModel, Field
-from typing import Annotated, Any
 
 
 # 路由意图常量
@@ -23,23 +22,23 @@ class RouteResult(BaseModel):
     reason: str = Field(description="判断该意图的理由")
 
 
-class InsuranceAgentState(MessagesState):
-    """保险顾问主Graph状态"""
-
-    previous_workflow: Intent
-    active_workflow: Intent
-
 AdditionalInfo = dict[str, Any]
 
 
+def get_clause_sources(message: BaseMessage) -> AdditionalInfo:
+    if isinstance(message, ToolMessage) and message.name == "retrieve_insurance_clause":
+        if isinstance(message.artifact, dict):
+            return message.artifact
+    return {}
+
+
 def merge_additional_info(
-    left: dict[str, AdditionalInfo],
-    right: dict[str, AdditionalInfo],
+    left: dict[str, AdditionalInfo] | None,
+    right: dict[str, AdditionalInfo] | None,
 ) -> dict[str, AdditionalInfo]:
-    """按照AI消息id合并引用信息"""
-    if not left:
-        return right
-    return left.update(right)
+    """兼容已保存的引用状态。"""
+    return {**(left or {}), **(right or {})}
+
 
 class InsuranceAgentState(MessagesState):
     """保险顾问主Graph状态"""

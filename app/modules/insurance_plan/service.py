@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,8 +13,11 @@ class InsurancePlanService:
         self.session = session
         self.repository = InsurancePlanRepository(session)
 
-    async def save_plan(self, user_id: int, plan: InsurancePlanCreate) -> UUID:
+    async def save_plan(
+        self, user_id: int, plan: InsurancePlanCreate, *, plan_id: UUID | None = None
+    ) -> UUID:
+        plan_id = plan_id or uuid4()
         async with self.session.begin():
-            plan_id = await self.repository.add_plan(user_id, plan)
-            await self.repository.add_items(plan_id, plan.items)
+            if await self.repository.add_plan(user_id, plan, plan_id):
+                await self.repository.add_items(plan_id, plan.items)
         return plan_id

@@ -4,6 +4,8 @@ from uuid import UUID
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.agents.schemas import AdditionalInfo
+
 
 class ChatThreadCreate(BaseModel):
     """创建和重命名会话共用的请求结构。"""
@@ -34,9 +36,11 @@ class ChatMessageResponse(BaseModel):
     """历史消息"""
     role: Literal["user", "assistant"]
     content: str
+    additional_info: AdditionalInfo | None = None
 
 
 class ChatHistoryResponse(BaseModel):
     """会话历史响应"""
     thread_id: UUID
     messages: list[ChatMessageResponse]
+    interrupt: dict[str, Any] | None = None
