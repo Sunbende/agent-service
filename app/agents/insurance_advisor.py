@@ -24,28 +24,48 @@ SYSTEM_PROMPT = """
 """
 
 
-def init_insurance_agent(checkpointer: AsyncPostgresSaver):
-    """初始化保险顾问Agent"""
+# def init_insurance_agent(checkpointer: AsyncPostgresSaver):
+#     """初始化保险顾问Agent"""
+#
+#     # 1.初始化模型
+#     model = init_chat_model(
+#         model=settings.llm.chat_model,
+#         model_provider="deepseek",
+#         api_key=settings.llm.api_key,
+#         extra_body={"thinking": {"type": "disabled"}},
+#     )
+#
+#     # 2.创建Agent
+#     agent = create_agent(
+#         model=model,
+#         tools=[
+#             get_candidate_products,
+#             retrieve_insurance_clause,
+#             save_insurance_plan
+#         ],
+#         context_schema=InsuranceAgentContext,
+#         system_prompt=SYSTEM_PROMPT,
+#         checkpointer=checkpointer,
+#     )
+#     logger.info("保险顾问Agent初始化成功~✅️")
+#     return agent
 
-    # 1.初始化模型
+def init_insurance_advisor():
+    """初始化保险咨询与推荐子Agent"""
+
     model = init_chat_model(
         model=settings.llm.chat_model,
         model_provider="deepseek",
         api_key=settings.llm.api_key,
         extra_body={"thinking": {"type": "disabled"}},
     )
-
-    # 2.创建Agent
-    agent = create_agent(
+    return create_agent(
         model=model,
         tools=[
-            get_candidate_products,
-            retrieve_insurance_clause,
-            save_insurance_plan
+            query_candidate_products,
+            query_product_clause,
+            save_insurance_plan,
         ],
-        context_schema=InsuranceAgentContext,
         system_prompt=SYSTEM_PROMPT,
-        checkpointer=checkpointer,
+        checkpointer=True,
     )
-    logger.info("保险顾问Agent初始化成功~✅️")
-    return agent
